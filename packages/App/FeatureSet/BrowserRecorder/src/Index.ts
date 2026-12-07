@@ -490,8 +490,22 @@ function startProductAnalytics(
   config: SessionReplayConfigResponse,
 ): void {
   const recorder: Recorder | null = activeRecorder;
+  /*
+   * Medgrupo: the loader and start() hand over Config.validateConfig()'s
+   * LoaderConfig, which copies a fixed list of fields and keeps everything
+   * else - productAnalytics included - only under `raw`. Read from the top
+   * level alone it was always absent, so the events channel never started
+   * for an installed recorder (state "off" with the application's switch
+   * on, and no batch ever sent). Kept to one expression: recorder.js sits
+   * about a hundred bytes under its gzip budget.
+   */
   const analyticsConfig: ProductAnalyticsRecorderConfig =
-    readProductAnalyticsRecorderConfig(config.productAnalytics);
+    readProductAnalyticsRecorderConfig(
+      config.productAnalytics ||
+        ((config as { raw?: Record<string, unknown> }).raw || {})[
+          "productAnalytics"
+        ],
+    );
 
   if (
     !recorder ||

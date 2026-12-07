@@ -173,6 +173,43 @@ describe("Recorder product analytics", (): void => {
     index.stop();
   });
 
+  /*
+   * Medgrupo: the policy as an installed recorder really gets it. The loader
+   * and start() pass Config.validateConfig()'s LoaderConfig, where
+   * productAnalytics lives only under `raw`; every other test here hands
+   * bootstrap() the server's body directly, with the field at the top level.
+   */
+  it("starts from the policy the loader hands over, with productAnalytics only under raw", async (): Promise<void> => {
+    const index: typeof import("../src/Index") = await importIndex();
+    const config: typeof import("../src/Config") = await import(
+      "../src/Config"
+    );
+
+    const loaderConfig: SessionReplayConfigResponse | null =
+      config.default.validateConfig({
+        ...baseConfig(),
+        recorderVersion: config.LATEST_RECORDER_VERSION,
+      });
+
+    expect(loaderConfig).not.toBeNull();
+    expect(loaderConfig!.productAnalytics).toBeUndefined();
+
+    index.bootstrap(INIT_OPTIONS, loaderConfig!);
+
+    expect(index.getDiagnostics().productAnalytics.state).toBe("on");
+
+    index.track("Signed up", { plan: "pro" });
+    await flushInterval();
+
+    expect(
+      analyticsEvents().map((event: ProductAnalyticsWireEvent): string => {
+        return `${event.kind}:${event.name}`;
+      }),
+    ).toEqual(["session:", "page:/checkout", "custom:Signed up"]);
+
+    index.stop();
+  });
+
   it("files a recorded session's events under the recording's session", async (): Promise<void> => {
     const index: typeof import("../src/Index") = await importIndex();
 
