@@ -429,7 +429,8 @@ interface Props {
    * application page passes its RumApplication id, a host page its Host id
    * — so the locked chip must not assume "Service". When set, the chip's key
    * is this type's label from the first render and the name lookup goes
-   * straight to the right table. Display only; filtering is unchanged.
+   * straight to the right table. Display only; filtering is unchanged -
+   * except for a RUM application (Medgrupo, see rumScopeIds below).
    */
   scopeEntityType?: ServiceType | undefined;
   /*
@@ -677,6 +678,20 @@ const MetricsViewer: FunctionComponent<Props> = (
   );
   const entityScope: EntityScopeFilter | undefined = useStableValue(
     props.entityScope,
+  );
+
+  /*
+   * Medgrupo: the ids of a RUM application scope. A RumApplication id is
+   * never in MetricType.services (a join with Service rows), so the list
+   * came back "No metrics found" with the application's metrics in
+   * ClickHouse. For this scope the names are read from the metric rows
+   * themselves, by primaryEntityId, the way an attribute or entity scope's
+   * names are, and the services join is left out.
+   */
+  const rumScopeIds: Array<ObjectID> | undefined = useStableValue(
+    props.scopeEntityType === ServiceType.RealUserMonitor
+      ? props.serviceIds
+      : undefined,
   );
 
   /*
@@ -1099,7 +1114,8 @@ const MetricsViewer: FunctionComponent<Props> = (
   const needsNameMatch: boolean =
     Object.keys(effectiveAttributes).length > 0 ||
     (entityKeysFilter || []).length > 0 ||
-    Boolean(entityScope);
+    Boolean(entityScope) ||
+    (rumScopeIds || []).length > 0;
 
   // The scope a name match answers for.
   const nameMatchKey: string = JSON.stringify({
@@ -1107,6 +1123,9 @@ const MetricsViewer: FunctionComponent<Props> = (
     entityKeys: entityKeysFilter || [],
     entityScope: entityScope || null,
     derivesRowServices,
+    rumScopeIds: (rumScopeIds || []).map((id: ObjectID): string => {
+      return id.toString();
+    }),
   });
 
   const isNameMatchCurrent: boolean = Boolean(
@@ -1195,6 +1214,11 @@ const MetricsViewer: FunctionComponent<Props> = (
             entityScope;
         }
 
+        if (rumScopeIds && rumScopeIds.length > 0) {
+          (analyticsQuery as Record<string, unknown>)["primaryEntityId"] =
+            new Includes(rumScopeIds);
+        }
+
         /*
          * GROUP BY name server-side so ClickHouse returns one row per
          * metric name. The previous getList with `limit: 5000` + client
@@ -1260,6 +1284,7 @@ const MetricsViewer: FunctionComponent<Props> = (
     effectiveAttributes,
     entityKeysFilter,
     entityScope,
+    rumScopeIds,
     derivesRowServices,
     needsNameMatch,
     nameMatchKey,
@@ -1294,8 +1319,9 @@ const MetricsViewer: FunctionComponent<Props> = (
       query.projectId = projectId;
     }
 
-    // Prop-level service filter
-    const propServiceIds: Array<ObjectID> = serviceIds || [];
+    // Prop-level service filter (not for a RUM application: see rumScopeIds)
+    const propServiceIds: Array<ObjectID> =
+      rumScopeIds && rumScopeIds.length > 0 ? [] : serviceIds || [];
 
     /*
      * Active facet filters for service. The legacy `serviceId` alias is
@@ -1402,6 +1428,7 @@ const MetricsViewer: FunctionComponent<Props> = (
     return query;
   }, [
     serviceIds,
+    rumScopeIds,
     activeFilters,
     parsedSearch,
     attributeMatchedNames,
@@ -1449,8 +1476,11 @@ const MetricsViewer: FunctionComponent<Props> = (
      */
     const hasEffectiveAttributes: boolean =
       Object.keys(effectiveAttributes).length > 0;
+    // Medgrupo: a RUM application scope waits for its names too (rumScopeIds).
     const isEntityScoped: boolean = Boolean(
-      (entityKeysFilter && entityKeysFilter.length > 0) || entityScope,
+      (entityKeysFilter && entityKeysFilter.length > 0) ||
+        entityScope ||
+        (rumScopeIds && rumScopeIds.length > 0),
     );
     if (
       ((hasEffectiveAttributes || isEntityScoped) &&
@@ -1467,6 +1497,7 @@ const MetricsViewer: FunctionComponent<Props> = (
     attributeMatchedNames,
     entityKeysFilter,
     entityScope,
+    rumScopeIds,
     isWaitingForServiceNames,
   ]);
 
