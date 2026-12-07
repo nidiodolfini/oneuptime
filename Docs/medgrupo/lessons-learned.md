@@ -881,3 +881,16 @@ Achados com o RUM do `medsoft2-web` de volta ao build (rota pelo host do Faro, g
 - **Correção:** com `scopeEntityType === RealUserMonitor`, o `MetricsViewer` lê os nomes dos próprios pontos, por `primaryEntityId` (o mecanismo que já serve aos escopos por atributo e por chave de entidade), deixa o join de `services` de fora e espera os nomes antes de listar. Não usei a chave de entidade do serviço (`keyForService`), como no `.10`: ela é a mesma do serviço SSR de mesmo nome e misturaria as métricas do Node na aba.
 - **Rodar os testes do recorder sem o monorepo inteiro:** clone parcial (`--filter=blob:none`, sparse com `BrowserRecorder`, `Common/Types`, `Common/Utils` e `Common/Tests/Helpers`), `npm ci --ignore-scripts` no pacote e `jest` num container `node:26-slim` com o host montado (em alpine o `unrs-resolver` instalado no host não carrega). 53 suítes, 1.478 testes.
 - **No próximo rebase:** conferir se o upstream passou `productAnalytics` no `LoaderConfig` e se a lista da aba Metrics deixou de depender de `MetricType.services` para RUM; se sim, descartar. Candidatos a issue no upstream (não abertas).
+
+## 2026-12-07 — tag `14.3.0-medgrupo.4`: o replay por erro ou frustração começava no gatilho, sem nada antes
+
+Achado ao abrir as 46 gravações de prod do `medsoft2-web` (gitops-platform ADR-119), política `OnErrorOrFrustration` a 10%.
+
+- **Sintoma:** nas 23 gravações por erro ou frustração, 0 s de filme e 0 interações antes do gatilho, e o aviso `buffer-overflow` em 45 de 46. As 24 da amostra (`sampled`) vinham inteiras.
+- **Causa:** com `inlineStylesheet: true`, cada checkout leva o CSS inteiro da página. No `medsoft2-web`, o retrato tem 2,2 MB (mediana), e 95% disso é um CSS de 1,86 MB. O pré-roll (`SESSION_REPLAY_ROLLING_BUFFER_BYTES`) era de 2 MB, então o `RollingBuffer` segurava o retrato e despejava todo evento incremental depois dele. Sobrava o retrato do instante do gatilho.
+- **Correção:** `SESSION_REPLAY_ROLLING_BUFFER_BYTES` de 2 MB para 8 MB, que cabem dois checkouts e um minuto movimentado. Fica dentro de `SESSION_REPLAY_MAX_DECOMPRESSED_FRAME_BYTES` (8 MB); o maior retrato visto em prod tinha 5,2 MB. Só o gravador do browser usa a constante: o mobile tem cópia própria em `MobileRecorder/src/Contract.ts`, fora da paridade, e não mudou. O tamanho do `recorder.js` não muda (`2*1024*1024` para `8*1024*1024`).
+- **Teste:** `RollingBuffer.test.ts` ganhou "keeps the events after a 2.2MB snapshot", e o teste do teto passou a ler a constante. 53 suítes, 1.479 testes, em `node:26-slim`.
+- **Custo:** até ~6 MB a mais de memória por aba no browser, e até 60 s a mais de gravação por sessão enviada.
+- **Conferência no build:** a fonte em `Common/Types/Rum/SessionReplay.ts` e o `recorder.js` gerado, por regex (`=60*1e3,<var>=8*1024*1024`), porque o nome da variável muda a cada minificação.
+- **Gotcha local:** o `jest` do recorder rebuilda `public/dist/` dentro do container. Rodando como root, os arquivos voltam com dono root: `chown 1000:1000` depois.
+- **No próximo rebase:** manter. O upstream segue com 2 MB, e a causa de fundo é o CSS grande do app. Se o MEDSoft enxugar o CSS, rever.

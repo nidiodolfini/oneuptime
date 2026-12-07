@@ -1,4 +1,5 @@
 import RollingBuffer, { BufferedEvent } from "../src/RollingBuffer";
+import { SESSION_REPLAY_ROLLING_BUFFER_BYTES } from "Common/Types/Rum/SessionReplay";
 
 describe("RollingBuffer", (): void => {
   const makeEvent: (overrides?: Partial<BufferedEvent>) => BufferedEvent = (
@@ -258,10 +259,11 @@ describe("RollingBuffer", (): void => {
     expect(buffer.getEventCount()).toBe(1);
   });
 
-  it("honours the shipped 2MB default ceiling", (): void => {
+  it("honours the shipped default ceiling", (): void => {
     const buffer: RollingBuffer = new RollingBuffer();
 
-    for (let i: number = 0; i < 40; i++) {
+    // 120 x 100KB = 12MB pushed, more than the ceiling.
+    for (let i: number = 0; i < 120; i++) {
       buffer.push(
         makeEvent({
           isCheckout: i % 4 === 0,
@@ -271,7 +273,29 @@ describe("RollingBuffer", (): void => {
       );
     }
 
-    expect(buffer.getByteSize()).toBeLessThanOrEqual(2 * 1024 * 1024);
+    expect(buffer.getByteSize()).toBeLessThanOrEqual(
+      SESSION_REPLAY_ROLLING_BUFFER_BYTES,
+    );
+  });
+
+  /*
+   * Medgrupo: a pre-roll must survive one full snapshot the size of
+   * medsoft2-web's (2.2MB, mostly inlined CSS) plus the minute after it.
+   * Under the old 2MB ceiling the snapshot alone overflowed and every
+   * incremental event after it was evicted.
+   */
+  it("keeps the events after a 2.2MB snapshot", (): void => {
+    const buffer: RollingBuffer = new RollingBuffer();
+
+    buffer.push(
+      makeEvent({ isCheckout: true, type: 2, bytes: 2.2 * 1024 * 1024 }),
+    );
+    for (let i: number = 0; i < 200; i++) {
+      buffer.push(makeEvent({ bytes: 2 * 1024, timestampMs: 1000 + i }));
+    }
+
+    expect(buffer.getEventCount()).toBe(201);
+    expect(buffer.hasOverflowed()).toBe(false);
   });
 
   it("drains in order and empties itself", (): void => {

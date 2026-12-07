@@ -126,9 +126,15 @@ export const SESSION_REPLAY_INPUT_SAMPLING: "all" | "last" = "all";
  * hard byte ceiling on it. The ceiling matters more than the duration:
  * a heavily dynamic page can blow through 2MB in well under 60s, and a
  * recorder that OOMs the host page is worse than no recorder.
+ *
+ * Medgrupo: 8MB, not 2MB. With inlineStylesheet every checkout carries the
+ * whole page CSS (medsoft2-web: 2.2MB per full snapshot, 95% of it CSS), so
+ * a 2MB ceiling kept only the snapshot and every error/frustration replay
+ * started at the trigger with nothing before it. 8MB holds two checkouts
+ * plus a busy minute, and stays within SESSION_REPLAY_MAX_DECOMPRESSED_FRAME_BYTES.
  */
 export const SESSION_REPLAY_ROLLING_BUFFER_MS: number = 60 * 1000;
-export const SESSION_REPLAY_ROLLING_BUFFER_BYTES: number = 2 * 1024 * 1024;
+export const SESSION_REPLAY_ROLLING_BUFFER_BYTES: number = 8 * 1024 * 1024;
 
 /* Session identity lifetimes. */
 export const SESSION_REPLAY_IDLE_ROLLOVER_MS: number = 30 * 60 * 1000;

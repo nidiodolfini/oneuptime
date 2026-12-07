@@ -90,6 +90,8 @@ jobs:
             c "Record<string, unknown> }).raw || {})" /usr/src/app/FeatureSet/BrowserRecorder/src/Index.ts
             c ".raw||{}).productAnalytics" /usr/src/app/FeatureSet/BrowserRecorder/public/dist/recorder.js
             c "rumScopeIds" /usr/src/app/FeatureSet/Dashboard/src/Components/Metrics/MetricsViewer.tsx
+            c "SESSION_REPLAY_ROLLING_BUFFER_BYTES: number = 8 * 1024 * 1024" /usr/src/Common/Types/Rum/SessionReplay.ts
+            grep -qE "=60[*]1e3,[A-Za-z_$]+=8[*]1024[*]1024" /usr/src/app/FeatureSet/BrowserRecorder/public/dist/recorder.js || { echo "FALTA o pre-roll de 8MB no recorder.js" >&2; exit 1; }; echo "ok recorder.js (pre-roll 8MB)"
           '
 
       - name: Salvar a imagem
