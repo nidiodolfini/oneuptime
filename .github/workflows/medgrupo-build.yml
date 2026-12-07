@@ -87,6 +87,10 @@ jobs:
             c "typeof createBy.data.distinctCountField" /usr/src/Common/Server/Services/DetectionRuleService.ts
             c "typeof updateBy.data.distinctCountField" /usr/src/Common/Server/Services/DetectionRuleService.ts
             c "DEFAULT_MAX_REQUESTS: number = 15000" /usr/src/Common/Server/Utils/DataSecurity/Cloud/Aws/AwsDataSecurityReader.ts
+            c "Record<string, unknown> }).raw || {})" /usr/src/app/FeatureSet/BrowserRecorder/src/Index.ts
+            c "medgrupo" /usr/src/app/FeatureSet/BrowserRecorder/package.json
+            c "medgrupo" /usr/src/app/FeatureSet/BrowserRecorder/public/dist/recorder.js
+            c "rumScopeIds" /usr/src/app/FeatureSet/Dashboard/src/Components/Metrics/MetricsViewer.tsx
           '
 
       - name: Salvar a imagem
